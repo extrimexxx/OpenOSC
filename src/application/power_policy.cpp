@@ -1,5 +1,6 @@
 #include "openosc/application/controller.hpp"
 #include "openosc/i18n/text.hpp"
+#include "openosc/measurement/dmm/function.hpp"
 #include "openosc/platform/power.hpp"
 #include "openosc/usb/instrument_usb.hpp"
 
@@ -13,6 +14,8 @@ void ApplicationController::applyBrightness() {
 }
 // The DMM's packet is usable while current, confirmed (no selection under way) and not held (the
 // manual HOLD, the meter's own, a hold mode's capture); a thermocouple reads millivolts, never a range.
+// An OL on show is current too: the detector takes it as its range's full scale, so the reading that
+// follows it counts (GitHub #460, resistance with open probes).
 // Off or another instrument on show: nothing else is read, only the trigger serial is followed.
 bool ApplicationController::measurementActivity() {
     MeasurementWake::Pass pass;
@@ -25,8 +28,17 @@ bool ApplicationController::measurementActivity() {
         pass.instrument = shutdown_ == Shutdown::None && !autoBusy() && !bodeOwns() && !data_.zeroBusy();
     if (meterWakes && pass.instrument) {
         const auto &meter = data_.meter();
-        pass.reading = &meter.latest();
-        pass.usable = meter.status(data_.nowUs(), 2000000) == DataStatus::Ok && !meter.awaitingFunction() &&
+        // Use the reading actually accepted for display, not a raw packet that may still be in the
+        // overload/range settling filter.
+        const auto &reading = meter.live();
+        pass.reading = &reading;
+        const DataStatus status = meter.status(data_.nowUs(), 2000000);
+        // Capacitance may legitimately show NoReading for seconds while a large capacitor charges.
+        // Let ActivityDetector retain the last capacitance baseline across that interval.
+        const bool settlingCapacitance = status == DataStatus::NoReading &&
+            dmm::Functions::identify(reading) == dmm::Function::Capacitance;
+        pass.usable = (status == DataStatus::Ok || status == DataStatus::Overload || settlingCapacitance) &&
+                      !meter.awaitingFunction() &&
                       data_.dmmSelectionStatus() != DataStatus::Busy && !meter.held() && !meter.holding() && !meter.thermocouple();
     }
     return measurementWake_.poll(pass);
