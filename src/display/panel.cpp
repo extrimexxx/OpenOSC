@@ -18,7 +18,7 @@ void pins(GPIO_TypeDef* port, uint32_t mask, uint32_t af) {
     HAL_GPIO_Init(port, &gpio);
 }
 }
-bool Display::initialize(bool bootLogo) {
+bool Display::initialize(bool bootLogo, bool clearFrame) {
     PowerControl::backlight(false);
     __HAL_RCC_LTDC_CLK_ENABLE();
     __HAL_RCC_LTDC_FORCE_RESET(); __HAL_RCC_LTDC_RELEASE_RESET();
@@ -43,9 +43,13 @@ bool Display::initialize(bool bootLogo) {
     LTDC_Layer2->CR = 0;
     if (bootLogo) {
         boot_splash::draw(reinterpret_cast<uint16_t*>(FrameAddress));
-    } else clear();
+    } else if (clearFrame) clear();
     present(); PowerControl::backlight(true);
     return true;
+}
+bool Display::prepareForHandoff() {
+    // Prepare LTDC for the Application without overwriting the current framebuffer.
+    return initialize(false, false);
 }
 bool Display::scanningBootBuffer(uint32_t frame) {
     return __HAL_RCC_LTDC_IS_CLK_ENABLED() && (LTDC->GCR & LTDC_GCR_LTDCEN) &&

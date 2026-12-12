@@ -6,12 +6,19 @@
 #include "openosc/platform/cooperative_service.hpp"
 #include "openosc/platform/interrupts.hpp"
 #include "openosc/ui/render_idle.hpp"
+#include "openosc/screenshot/reader.hpp"
+#include "openosc/acquisition/arena.hpp"
 #include <cstring>
 
 extern "C" void lv_draw_dma2d_interrupt_handler(void); // vendor/lvgl dma2d (LV_DRAW_DMA2D_ASYNC_NO_OS).
 
 namespace openosc {
 namespace {
+
+constexpr char BootLogoPath[] = "/openosc/bootlogo/logo.png";
+constexpr uint32_t BootLogoMaxBytes = 256U * 1024U;
+constexpr uint32_t BootLogoTimeoutMs = 3000U;
+
 alignas(64) uint16_t framebuffers[2][Display::Width * Display::Height] __attribute__((section(".framebuffer")));
 void resetRenderer() {
     __HAL_RCC_DMA2D_CLK_ENABLE();
@@ -41,12 +48,48 @@ extern "C" void openosc_dma2d_reset(void) {
     resetRenderer();
     shareBus();
 }
-bool LvglDisplay::showBootSplash(bool inherited) {
+bool LvglDisplay::showBootSplash(bool inherited, Filesystem &fs) {
+    // FrameAddress is framebuffer[0]. It is not being scanned on a cold start;
+    // after a Recovery handoff, keep using framebuffer[1] as the off-screen target.
+    uint16_t *const target = inherited
+        ? framebuffers[1]
+        : reinterpret_cast<uint16_t*>(Display::FrameAddress);
+
+    bool customLogo = false;
+    if (fs.mounted()) {
+        FILINFO logoInfo{};
+
+        if (f_stat(BootLogoPath, &logoInfo) == FR_OK &&
+            !(logoInfo.fattrib & AM_DIR) &&
+            logoInfo.fsize <= BootLogoMaxBytes) {
+            scope::AcquisitionArena arena;
+            screenshot::ImageReader image(fs);
+            const uint32_t loadStartedAt = Board::milliseconds();
+            if (image.start(BootLogoPath, target, arena, true)) {
+                while (image.busy()) {
+                    image.service();
+                    Board::service();
+
+                    if (image.busy() &&
+                        uint32_t(Board::milliseconds() - loadStartedAt) >= BootLogoTimeoutMs) {
+                        image.cancel();
+                        break;
+                    }
+                }
+
+                customLogo = image.ready();
+            }
+        }
+    }
+
     if (!inherited) {
-        if (!Display{}.initialize(true)) return false;
+        // Do not clear FrameAddress: it already contains the decoded custom image.
+        // On failure, draw the stock splash into the same buffer instead.
+        if (!Display{}.initialize(!customLogo, false)) return false;
     } else {
-        // The second stage still owns buffer 0. Draw the complete screen in buffer 1 first.
-        boot_splash::draw(framebuffers[1]);
+        // Recovery still owns buffer 0. Prepare buffer 1 completely before the flip.
+        if (!customLogo) boot_splash::draw(framebuffers[1]);
+        __DSB();
         ltdc.show(framebuffers[1], false);
         const auto since = Board::milliseconds();
         while (ltdc.reloading()) {
@@ -135,7 +178,6 @@ void LvglDisplay::enabled(bool enabled) {
         PowerControl::backlight(false); LTDC->GCR &= ~LTDC_GCR_LTDCEN; flip_.stopped(Board::milliseconds());
     }
 }
-
 void LvglDisplay::flush(lv_display_t* display, const lv_area_t*, uint8_t* pixels) {
     auto& self = *static_cast<LvglDisplay*>(lv_display_get_user_data(display));
     if (!lv_display_flush_is_last(display)) { lv_display_flush_ready(display); return; } // Direct mode: drawn in place.

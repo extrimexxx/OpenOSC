@@ -4,6 +4,7 @@
 #include <cstdint>
 
 namespace openosc {
+class Filesystem;
 // LVGL on the panel: two framebuffers in direct mode, DMA2D transfers asynchronous (lv_conf.h).
 // A finished frame is handed to the LTDC and render() returns at once; while that flip waits
 // for the vertical blanking, render() does nothing, so the main loop goes on (acquisition, input,
@@ -11,7 +12,7 @@ namespace openosc {
 // on screen (lv_refr_now: screenshots).
 class LvglDisplay {
 public:
-    bool showBootSplash(bool inherited);
+    bool showBootSplash(bool inherited, Filesystem &fs);
     bool initialize();
     void render();
     void enabled(bool enabled);

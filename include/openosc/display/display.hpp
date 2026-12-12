@@ -7,8 +7,10 @@ public:
     static constexpr uint32_t FrameAddress = 0x24000000;
     static constexpr uint16_t Background = 0x0841, White = 0xffff,
         Cyan = 0x07ff, Green = 0x07e0, Red = 0xf800, Selected = 0x21cd;
-    bool initialize(bool bootLogo = false);
+    // clearFrame=false preserves a frame prepared by the caller at FrameAddress.
+    bool initialize(bool bootLogo = false, bool clearFrame = true);
     static bool scanningBootBuffer(uint32_t frame = FrameAddress);
+    bool prepareForHandoff();
     // One-use handoff from the second stage to the application.
     void offerBootFrame() const;
     static bool takeBootFrame();

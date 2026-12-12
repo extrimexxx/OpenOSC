@@ -4,10 +4,14 @@
 
 namespace openosc::screenshot {
 void ImageReader::cancel() {
-    if (open_) f_close(&file_);
+    if (open_) {
+        if (f_close(&file_) != FR_OK)
+            (void)f_close(&file_);
+    }
+
     png_.cancel();
-    open_=ready_=false;
-    preview_=nullptr;
+    open_ = ready_ = false;
+    preview_ = nullptr;
 }
 bool ImageReader::fail(const char *message) {
     cancel(); error_=message; return false;
@@ -49,8 +53,13 @@ void ImageReader::service() {
     if (row_==height_) finish();
 }
 void ImageReader::finish() {
-    const auto closed=f_close(&file_); open_=false;
-    if (closed!=FR_OK) { fail(tr(TextId::MsgCannotCloseImage)); return; }
-    ready_=true;
+    const auto closed = f_close(&file_);
+    if (closed != FR_OK) {
+        fail(tr(TextId::MsgCannotCloseImage));
+        return;
+    }
+
+    open_ = false;
+    ready_ = true;
 }
 } // namespace openosc::screenshot

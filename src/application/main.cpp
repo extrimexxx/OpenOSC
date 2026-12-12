@@ -38,7 +38,7 @@ int main() {
     McuTemperature mcuTemperature;
     const auto startupTemperature = mcuTemperature.captureStartup();
     LvglDisplay display;
-    const bool bootDisplayReady = display.showBootSplash(bootFrame);
+
     boot_diagnostics.factoryCrc = Crc32::compute(reinterpret_cast<const void*>(layout::FactoryBase), layout::FactoryBytes);
     BootTiming::mark(BootTiming::Crc);
     NorFlash nor;
@@ -53,6 +53,12 @@ int main() {
     }
     boot_diagnostics.flashStatus = fs.result();
     BootTiming::mark(BootTiming::Mounted);
+
+    // Select and prepare the first visible frame only after the application FAT is available.
+    const bool bootDisplayReady = display.showBootSplash(bootFrame, fs);
+
+    Board::delay(1000);
+
     Watchdog::progress(); // Boot stages are the boot's progress (one pass, WatchdogPolicy::OperationMs).
     PreferencesFile preferences(fs);
     preferences.load();

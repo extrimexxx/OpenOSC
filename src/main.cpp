@@ -16,7 +16,7 @@ const uint32_t openosc_recovery_install_marker[4] = {
 int main() {
     using namespace openosc;
     Display::takeBootFrame(); // Discard a marker left by an older app that did not consume it.
-    if (!Board::initialize()) Watchdog::fatal(boot_diagnostics.error);
+    if (!Board::initialize(true)) Watchdog::fatal(boot_diagnostics.error);
     Board::delay(30);
     const auto request = RecoveryRequest::take();
     // Recovery itself faulted last time: its menu, not an auto-start into the same fault (taken once).
@@ -25,21 +25,22 @@ int main() {
     const bool recoveryRequested = menuKeyHeld || request.recovery || faulted;
     Display screen;
     UpdateOperation update(screen);
-    bool logoShown = false;
-#ifndef OPENOSC_RAM_TEST
-    // Show the logo while CRC checks run. A damaged application still falls back to the menu.
-    if (!recoveryRequested) logoShown = screen.initialize(true);
-#endif
+    bool displayReady = false;
+    #ifndef OPENOSC_RAM_TEST
+    if (!recoveryRequested)
+        displayReady = screen.prepareForHandoff();
+    #endif
+
     boot_diagnostics.factoryCrc = Crc32::compute(reinterpret_cast<const void*>(layout::FactoryBase), layout::FactoryBytes);
 #ifndef OPENOSC_RAM_TEST
-    if (!recoveryRequested && update.installed()) {
-        if (logoShown) screen.offerBootFrame();
-        Handoff::jump(layout::VectorBase);
-    }
+if (!recoveryRequested && update.installed()) {
+    if (displayReady) screen.offerBootFrame();
+    Handoff::jump(layout::VectorBase);
+}
 #else
     (void)recoveryRequested;
 #endif
-    if (!logoShown && !screen.initialize(true)) {
+    if (!displayReady && !screen.initialize(false)) {
         boot_diagnostics.error = 2;
         Watchdog::fatal(2);
     }
