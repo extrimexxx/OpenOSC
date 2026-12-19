@@ -3,6 +3,7 @@
 #include "openosc/recovery/catalog.hpp"
 #include "openosc/update/image.hpp"
 #include "openosc/storage/fat/checker.hpp"
+#include "openosc/usb/host_probe.hpp"
 
 namespace openosc {
 class RecoveryScreens {
@@ -17,7 +18,8 @@ public:
     void deleteUpdate(const char* filename, bool yes);
     void startApplication(const char* version, bool yes, bool updated, FRESULT deleteResult);
     void message(const char* title, const char* detail);
-    void disconnect(bool yes);
+    // `probe`: what the last live probe of the bus saw; shown below the prompt for field reports.
+    void disconnect(bool yes, const usb::HostProbe& probe);
     void backupResult(uint32_t crc);
     void fatReport(const fat::Report& report);
     void fatRepairConfirm(const fat::Report& report, bool yes);

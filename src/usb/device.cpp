@@ -61,6 +61,30 @@ bool UsbMassStorage::hostReleased() {
     // Let the eject command's CSW reach the host before disconnecting USB.
     return now - ejectedSince_ >= 250;
 }
+usb::HostProbe UsbMassStorage::hostConnectedNow() {
+    usb::HostProbe probe{};
+    // Nothing on the bus to ask: USB is stopped, or the core's registers are not clocked.
+    if (!active_ || usbPcd.State == HAL_PCD_STATE_RESET) return probe;
+    // VBUS sensing is off (pcd.Init.vbus_sensing_enable = DISABLE): the core reports VBUS valid and
+    // raises no disconnect, so read what the host still sends. DSTS.FNSOF is updated in hardware on
+    // every received SOF, whether or not GINTMSK.SOFM is enabled.
+    const auto* registers = reinterpret_cast<const USB_OTG_DeviceTypeDef*>(
+        reinterpret_cast<uintptr_t>(usbPcd.Instance) + USB_OTG_DEVICE_BASE);
+    usb::HostProbeWindow window(usbLastActivity);
+    while (true) {
+        service(); // Recovery runs the OTG interrupt by hand.
+        Board::service(); // The window is up to 25 ms: it keeps the watchdog fed.
+        probe.dsts = registers->DSTS;
+        probe.devState = usbDevice.dev_state;
+        if (window.sample(Board::milliseconds(),
+                          (probe.dsts & USB_OTG_DSTS_FNSOF_Msk) >> USB_OTG_DSTS_FNSOF_Pos,
+                          usbLastActivity)) break;
+    }
+    probe.sofChanges = window.changes();
+    probe.connected = window.connected();
+    probe.inconclusive = window.inconclusive();
+    return probe;
+}
 uint32_t UsbMassStorage::state() const {
     const uint32_t result = active_ ? usbDevice.dev_state : 0;
     boot_diagnostics.usbState = result;

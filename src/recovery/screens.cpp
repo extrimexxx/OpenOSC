@@ -4,6 +4,13 @@
 #include "openosc/calibration/record.hpp"
 #include "openosc/recovery/action.hpp"
 
+// Field diagnostic under the "DISCONNECT USB DISK?" prompt: the DSTS/SOF/ST line that says what the
+// live host probe saw (why the prompt is shown at all). Off by default; 1 draws it again, from here
+// or from build_flags, for field reports.
+#ifndef OPENOSC_USB_PROBE_DIAGNOSTICS
+#define OPENOSC_USB_PROBE_DIAGNOSTICS 0
+#endif
+
 namespace openosc {
 namespace {
 constexpr char ConfirmKeys[] = "F2=CANCEL  F3=CONFIRM  MENU=OK";
@@ -89,10 +96,23 @@ void RecoveryScreens::message(const char* title, const char* detail) {
     frame(title, "MENU=OK  F4=BACK");
     screen_.text(8, 48, detail); screen_.present();
 }
-void RecoveryScreens::disconnect(bool yes) {
+void RecoveryScreens::disconnect(bool yes, const usb::HostProbe& probe) {
     confirm("DISCONNECT USB DISK?", "USB DISK WILL DISCONNECT FROM THE PC.", yes);
     screen_.text(8, 64, "FINISH COPYING AND SAFELY EJECT ON THE PC.");
     screen_.text(8, 86, "RECONNECTS WHEN YOU RETURN TO MENU.");
+#if OPENOSC_USB_PROBE_DIAGNOSTICS
+    // Field report only: the prompt means the disk could not be released, and this line says what the
+    // bus showed during the probe that decided it (a host proven by SOFs or bulk traffic, or a window
+    // that could not be measured).
+    screen_.text(8, 108, "DSTS:");
+    screen_.number(38, 108, probe.dsts, 8, 16, Display::Cyan);
+    screen_.text(98, 108, "SOF:");
+    screen_.number(122, 108, probe.sofChanges, 2, 10, Display::Cyan);
+    screen_.text(146, 108, "ST:");
+    screen_.number(164, 108, probe.devState, 2, 10, Display::Cyan);
+#else
+    (void)probe; // This screen does not use it; the controller's decision does.
+#endif
     screen_.present();
 }
 void RecoveryScreens::backupResult(uint32_t crc) {

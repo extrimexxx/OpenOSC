@@ -1,5 +1,6 @@
 #pragma once
 #include "openosc/storage/block_device.hpp"
+#include "openosc/usb/host_probe.hpp"
 #include "usbd_core.h"
 #include "usbd_msc.h"
 
@@ -20,6 +21,10 @@ public:
     bool stop();
     void service();
     bool hostReleased();
+    // Positive proof of a host still on the bus (USB active, not reset): SOFs or bulk traffic within
+    // about 25 ms. hostReleased() answers for a clean eject; this answers for a cable that was pulled
+    // or a host that removed the volume without ejecting the medium.
+    usb::HostProbe hostConnectedNow();
     bool active() const { return active_; }
     uint32_t state() const;
 private:

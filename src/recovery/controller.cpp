@@ -95,11 +95,21 @@ bool RecoveryController::openVolume(const char* branch) {
     return false;
 }
 bool RecoveryController::releaseHost() {
+    // A clean eject (START STOP UNIT with LoEj=1) releases the disk by itself: hostReleased() waits
+    // out the eject's CSW, so the prompt is skipped even while the cable stays attached.
     if (!usb_.hostReleased()) {
-        state_ = State::Disconnect;
-        yes_ = false;
-        views_.disconnect(yes_);
-        return false;
+        // No eject: ask the bus whether a host is still there. The disk is released only when the
+        // window measured no SOF and no bulk traffic, which is what a cable pulled after a safe eject
+        // leaves behind. A host that only unmounted the volume keeps sending SOFs and still gets the
+        // prompt, as does a window that could not be measured (inconclusive): the prompt is the safe
+        // answer wherever the bus cannot prove the release.
+        hostProbe_ = usb_.hostConnectedNow();
+        if (hostProbe_.connected || hostProbe_.inconclusive) {
+            state_ = State::Disconnect;
+            yes_ = false;
+            views_.disconnect(yes_, hostProbe_);
+            return false;
+        }
     }
     if (!usb_.stop()) {
         message("USB ERROR", "CANNOT RELEASE THE DISK");

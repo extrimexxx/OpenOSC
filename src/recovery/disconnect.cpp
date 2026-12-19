@@ -16,7 +16,7 @@ void RecoveryController::disconnectKey(uint32_t key) {
         begin(action_);
     } else if (key & (Keypad::Left | Keypad::Right)) {
         yes_ = !yes_;
-        views_.disconnect(yes_);
+        views_.disconnect(yes_, hostProbe_); // The probe's diagnostic stays as it was taken.
     }
 }
 }

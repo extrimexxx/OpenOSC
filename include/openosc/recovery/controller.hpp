@@ -7,6 +7,7 @@
 #include "openosc/platform/recovery_request.hpp"
 #include "openosc/storage/nor_flash.hpp"
 #include "openosc/update/update_operation.hpp"
+#include "openosc/usb/host_probe.hpp"
 #include "openosc/usb/usb_device.hpp"
 #include <cstdio>
 
@@ -65,6 +66,7 @@ private:
     Action action_ = Action::Update;
     unsigned selected_ = 0, file_ = 0, channel_ = 0;
     bool yes_ = false, hex_ = true, overwrite_ = false;
+    usb::HostProbe hostProbe_{}; // The last live probe behind the disconnect prompt (its diagnostic).
     bool updated_ = false; // The start offer follows the update just installed.
     FRESULT deleteResult_ = FR_OK;
     bool mirrorRestore_ = false; // The FAT confirmation is the mirror restore's (Checker::restoreMirror).
